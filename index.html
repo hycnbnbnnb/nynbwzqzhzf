@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>五子棋 · 博弈树版</title>
+    <style>
+        /* ===== 完整样式（与上一轮完全一致） ===== */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background: #0a0a0f;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            padding: 10px;
+            overflow: hidden;
+        }
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #0a0a0f;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            transition: opacity 0.8s ease;
+        }
+        .loading-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .loading-title {
+            font-size: 42px;
+            font-weight: 300;
+            color: #00d4ff;
+            letter-spacing: 12px;
+            text-shadow: 0 0 40px rgba(0, 212, 255, 0.3);
+        }
+        .loading-sub {
+            color: #4a6a8a;
+            font-size: 14px;
+            letter-spacing: 6px;
+            margin-top: 10px;
+            opacity: 0.7;
+        }
+        .loading-bar {
+            margin-top: 30px;
+            width: 200px;
+            height: 2px;
+            background: rgba(0, 212, 255, 0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .loading-bar-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #00d4ff, #0070ff);
+            animation: loadBar 2s ease-in-out forwards;
+        }
+        @keyframes loadBar {
+            0% {
+                width: 0%;
+            }
+            100% {
+                width: 100%;
+            }
+        }
+        .container {
+            background: #8b6b40;
+            padding: 16px;
+            border-radius: 40px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8);
+            max-width: 500px;
+            width: 100%;
+            border: 2px solid #5a3d28;
+            display: none;
+        }
+        .title {
+            text-align: center;
+            font-size: 22px;
+            font-weight: bold;
+            color: #f5d78e;
+            margin-bottom: 8px;
+            letter-spacing: 2px;
+        }
+        .title .badge {
+            font-size: 11px;
+            background: #4a3222;
+            padding: 2px 10px;
+            border-radius: 12px;
+            color: #5f8;
+        }
+        .title .hell-badge {
+            font-size: 10px;
+            background: #ff4444;
+            padding: 2px 8px;
+            border-radius: 12px;
+            color: #fff;
+            margin-left: 4px;
+            animation: pulse 0.8s infinite;
+        }
+        @keyframes pulse {
+            0%,
+            100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.4;
+            }
+        }
+        .board-wrapper {
+            background: #5a3d28;
+            border-radius: 20px;
+            padding: 10px;
+            box-shadow: inset 0 -4px 0 #3d2a1a;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            aspect-ratio: 1/1;
+            background: #d4a574;
+            border-radius: 12px;
+            cursor: pointer;
+            touch-action: none;
+        }
+        .winner-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 12px;
+            z-index: 10;
+        }
+        .winner-overlay.show {
+            display: flex;
+            pointer-events: auto;
+        }
+        .winner-text {
+            font-size: 42px;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 0 0 30px rgba(255, 215, 0, 0.5);
+            animation: winPulse 0.5s ease;
+        }
+        @keyframes winPulse {
+            0% {
+                transform: scale(0.5);
+                opacity: 0;
+            }
+            50% {
+                transform: scale(1.2);
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        .controls {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 30px;
+            font-size: 14px;
+            font-weight: bold;
+            background: #b58b5a;
+            color: #2d1a0e;
+            cursor: pointer;
+            box-shadow: 0 3px 0 #5a3d28;
+            transition: all 0.15s;
+            min-width: 60px;
+        }
+        .btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 0 0 #5a3d28;
+        }
+        .btn:disabled {
+            opacity: 0.4;
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #5a3d28;
+            cursor: not-allowed;
+        }
+        .btn-exit {
+            background: #f87171;
+            box-shadow: 0 3px 0 #ef4444;
+            color: #fff;
+            flex: 0.5;
+            display: none;
+        }
+        .btn-undo {
+            flex: 1;
+            background: #b58b5a;
+            box-shadow: 0 3px 0 #5a3d28;
+        }
+        .status {
+            text-align: center;
+            padding: 10px;
+            margin-top: 10px;
+            font-size: 15px;
+            font-weight: bold;
+            color: #f5d78e;
+            background: #4a3222cc;
+            border-radius: 30px;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .status .dot {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .status .dot.black {
+            background: radial-gradient(circle at 35% 35%, #555, #111);
+            border: 1px solid #888;
+        }
+        .status .dot.white {
+            background: radial-gradient(circle at 35% 35%, #fff, #ccc);
+            border: 1px solid #ddd;
+        }
+        .self-status-bar {
+            background: #2d1a0e88;
+            border-radius: 20px;
+            padding: 8px 12px;
+            margin-top: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
+            font-size: 11px;
+            color: #d4a373;
+            border: 1px solid #5a3d2844;
+        }
+        .self-status-bar .label {
+            color: #d4a373;
+        }
+        .self-status-bar .value {
+            color: #f5d78e;
+            font-weight: bold;
+        }
+        .self-status-bar .running {
+            color: #4ade80;
+        }
+        .menu-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(10, 10, 15, 0.92);
+            backdrop-filter: blur(20px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 20px;
+            animation: menuFadeIn 0.6s ease;
+        }
+        @keyframes menuFadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        .menu-overlay.hidden {
+            display: none;
+        }
+        .menu-title {
+            font-size: 28px;
+            font-weight: 300;
+            color: #f5d78e;
+            letter-spacing: 6px;
+            margin-bottom: 4px;
+        }
+        .menu-sub {
+            color: #d4a373;
+            font-size: 14px;
+            margin-bottom: 10px;
+            min-height: 28px;
+            transition: all 0.3s;
+        }
+        .menu-sub.rand-mode {
+            color: #5f8;
+            font-weight: bold;
+        }
+        .menu-sub.rand-mode-off {
+            color: #d4a373;
+        }
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            max-width: 400px;
+            width: 100%;
+        }
+        .menu-btn {
+            padding: 14px 4px;
+            border: 2px solid transparent;
+            border-radius: 14px;
+            background: #6b4c32;
+            color: #d4a373;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+        }
+        .menu-btn .sub-text {
+            display: block;
+            font-size: 9px;
+            opacity: 0.6;
+            margin-top: 2px;
+        }
+        .menu-btn:active {
+            transform: scale(0.9);
+        }
+        .menu-btn.selected {
+            border-color: #00d4ff;
+            background: #8b6b40;
+            color: #f5d78e;
+            transform: scale(1.05);
+        }
+        .menu-btn.hell-selected {
+            border-color: #ff4444;
+            background: #8b2a2a;
+            color: #ff6b6b;
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(255, 68, 68, 0.3);
+        }
+        .start-btn {
+            margin-top: 12px;
+            padding: 12px 40px;
+            border: none;
+            border-radius: 30px;
+            background: #00d4ff;
+            color: #0a0a0f;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #0070ff;
+            transition: all 0.15s;
+        }
+        .start-btn:active {
+            transform: translateY(4px) scale(0.97);
+            box-shadow: 0 0 0 #0070ff;
+        }
+        .start-btn.hell-start {
+            background: #ff4444;
+            box-shadow: 0 4px 0 #cc0000;
+        }
+        .start-btn.rand-mode-btn {
+            background: #8b5cf6;
+            box-shadow: 0 4px 0 #6d3cf0;
+            animation: glowPulse 0.8s infinite alternate;
+        }
+        @keyframes glowPulse {
+            0% {
+                box-shadow: 0 4px 0 #6d3cf0, 0 0 10px rgba(139, 92, 246, 0.3);
+            }
+            100% {
+                box-shadow: 0 4px 0 #6d3cf0, 0 0 30px rgba(139, 92, 246, 0.7);
+            }
+        }
+        .watch-btn {
+            margin-top: 8px;
+            padding: 10px 30px;
+            border: none;
+            border-radius: 30px;
+            background: #8b5cf6;
+            color: #fff;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #7c3aed;
+            transition: all 0.15s;
+        }
+        .watch-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #7c3aed;
+        }
+        .color-select {
+            margin-top: 8px;
+            display: flex;
+            gap: 16px;
+            color: #d4a373;
+            font-size: 13px;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .color-select label {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+        }
+        .color-select input[type="radio"] {
+            accent-color: #00d4ff;
+        }
+        .color-select .random-btn {
+            background: #8b5cf6;
+            color: #fff;
+            border: none;
+            border-radius: 20px;
+            padding: 4px 16px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 2px 0 #6d3cf0;
+            transition: all 0.15s;
+            position: relative;
+            min-width: 70px;
+        }
+        .color-select .random-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 0 0 #6d3cf0;
+        }
+        .color-select .random-btn .rand-dots {
+            display: inline-block;
+            min-width: 20px;
+            text-align: center;
+        }
+        .color-select .random-btn.active-mode {
+            background: #ff6b6b;
+            box-shadow: 0 2px 0 #cc0000;
+        }
+        .self-status {
+            margin-top: 6px;
+            color: #d4a373;
+            font-size: 11px;
+        }
+        .self-status .running {
+            color: #5f8;
+        }
+        #saveStatus {
+            text-align: center;
+            font-size: 12px;
+            color: #d4a373;
+            margin-top: 4px;
+        }
+        #saveStatus .ok {
+            color: #5f8;
+        }
+        #saveStatus .fail {
+            color: #f66;
+        }
+        .random-btn.spinning {
+            animation: spinGlow 0.08s infinite alternate;
+        }
+        @keyframes spinGlow {
+            0% {
+                box-shadow: 0 0 5px rgba(139, 92, 246, 0.5);
+            }
+            100% {
+                box-shadow: 0 0 25px rgba(139, 92, 246, 0.9);
+            }
+        }
+        /* 走法高亮 */
+        .move-highlight {
+            position: absolute;
+            pointer-events: none;
+            border-radius: 50%;
+            background: rgba(255, 255, 100, 0.25);
+            border: 2px solid rgba(255, 255, 100, 0.6);
+            animation: highlightPulse 0.8s ease-in-out infinite alternate;
+            z-index: 5;
+        }
+        @keyframes highlightPulse {
+            0% {
+                transform: scale(0.8);
+                opacity: 0.5;
+            }
+            100% {
+                transform: scale(1.2);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-title">⚫ 五子棋</div>
+        <div class="loading-sub">✦ 博弈树 · Alpha-Beta ✦</div>
+        <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    </div>
+
+    <!-- 主菜单 -->
+    <div class="menu-overlay" id="menuOverlay">
+        <div class="menu-title">⚫ 五子棋 ⚪</div>
+        <div class="menu-sub" id="menuSub">选择难度 · AI已就绪</div>
+        <div class="menu-grid" id="menuGrid">
+            <button class="menu-btn" data-level="0">🌱 新手<span class="sub-text">深度2层</span></button>
+            <button class="menu-btn selected" data-level="1">📖 普通<span class="sub-text">深度3层</span></button>
+            <button class="menu-btn" data-level="2">⚔️ 困难<span class="sub-text">深度4层</span></button>
+            <button class="menu-btn" data-level="3">🔥 地狱<span class="sub-text">深度5层</span></button>
+        </div>
+        <div class="color-select">
+            <label><input type="radio" name="color" value="1" checked> ⚫ 黑棋先手</label>
+            <label><input type="radio" name="color" value="2"> ⚪ 白棋后手</label>
+            <button class="random-btn" id="randomColorBtn">🎲 <span class="rand-dots" id="randDots"></span></button>
+        </div>
+        <button class="start-btn" id="startBtn">🚀 开始对局</button>
+        <button class="watch-btn" id="watchBtn">👁️ 观看AI对战</button>
+        <div class="self-status" id="selfStatus">
+            🧠 自我博弈: <span id="selfStatusText">0局</span>
+        </div>
+    </div>
+
+    <!-- 游戏界面 -->
+    <div class="container" id="gameContainer">
+        <div class="title">⚫ 五子棋 ⚪ <span class="badge" id="difficultyBadge">🧠 普通</span><span class="hell-badge" id="hellBadge" style="display:none;">🔥 地狱</span></div>
+        <div class="board-wrapper">
+            <canvas id="canvas"></canvas>
+            <div class="winner-overlay" id="winnerOverlay">
+                <div class="winner-text" id="winnerText">🎉 你赢了！</div>
+            </div>
+        </div>
+        <div class="controls">
+            <button class="btn btn-undo" id="undoBtn" disabled>↩ 悔棋 <span id="undoCount">(3次)</span></button>
+            <button class="btn btn-exit" id="exitWatchBtn">✕ 退出观看</button>
+        </div>
+        <div class="status" id="status"><span class="dot black"></span> 等待开始...</div>
+        <div class="self-status-bar" id="selfStatusBar">
+            <span>🧠 <span class="label">对局:</span> <span class="value" id="spGames">0</span></span>
+            <span>⚫ <span class="label">黑胜:</span> <span class="value" id="spBlack">0</span></span>
+            <span>⚪ <span class="label">白胜:</span> <span class="value" id="spWhite">0</span></span>
+            <span>🤝 <span class="label">平局:</span> <span class="value" id="spDraw">0</span></span>
+            <span id="spStatusText" class="running">▶ 运行中</span>
+        </div>
+        <div id="saveStatus">💾 引擎: <span id="engineStatus" class="ok">✅ 博弈树 · Alpha-Beta</span></div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. 音效
+        // ============================================================
+        let audioCtx = null;
+
+        function playDing(freq = 880, vol = 0.2) {
+            try {
+                if (!audioCtx) audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                const o = audioCtx.createOscillator(),
+                    g = audioCtx.createGain();
+                o.type = 'sine';
+                o.frequency.value = freq;
+                g.gain.value = vol;
+                g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+                o.connect(g);
+                g.connect(audioCtx.destination);
+                o.start();
+                o.stop(audioCtx.currentTime + 0.08);
+            } catch (e) {}
+        }
+
+        function playPlace() {
+            try {
+                if (!audioCtx) audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.12);
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(600, audioCtx.currentTime + 0.02);
+                gain2.gain.setValueAtTime(0.15, audioCtx.currentTime + 0.02);
+                gain2.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                osc2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+                osc2.start(audioCtx.currentTime + 0.02);
+                osc2.stop(audioCtx.currentTime + 0.1);
+            } catch (e) {}
+        }
+
+        function playWin() {
+            try {
+                if (!audioCtx) audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                const notes = [523, 659, 784, 1047];
+                notes.forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.value = freq;
+                    const start = audioCtx.currentTime + i * 0.12;
+                    gain.gain.setValueAtTime(0.25, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.15);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.15);
+                });
+            } catch (e) {}
+        }
+
+        function playTick() {
+            try {
+                if (!audioCtx) audioCtx = new(window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = 440 + Math.random() * 200;
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.04);
+            } catch (e) {}
+        }
+
+
+        // ============================================================
+        // 2. AI 核心：博弈树 + Alpha-Beta 剪枝 + 评估函数
+        // ============================================================
+        class GameTreeAI {
+            constructor(difficulty = 1) {
+                this.difficulty = difficulty;
+                this.size = 15;
+                this.dirs = [
+                    [1, 0],
+                    [0, 1],
+                    [1, 1],
+                    [1, -1]
+                ];
+                // 搜索深度映射：新手2，普通3，困难4，地狱5
+                this.maxDepth = [2, 3, 4, 5][difficulty] || 3;
+                this.bestMove = null;
+                this.nodesSearched = 0;
+                // 候选走法数量限制（提高效率）
+                this.maxCandidates = 25;
+                // 是否已初始化
+                this.initialized = true;
+            }
+
+            // ============================================================
+            // 评估函数：评估整个棋盘，返回 黑棋得分 - 白棋得分
+            // 正分表示黑棋有利，负分表示白棋有利
+            // ============================================================
+            evaluateBoard(board) {
+                let blackScore = 0,
+                    whiteScore = 0;
+                // 分别评估黑棋和白棋
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (board[r][c] === 1) {
+                            blackScore += this.evaluatePoint(board, r, c, 1);
+                        } else if (board[r][c] === 2) {
+                            whiteScore += this.evaluatePoint(board, r, c, 2);
+                        }
+                    }
+                }
+                return blackScore - whiteScore;
+            }
+
+            // ============================================================
+            // 评估单个棋子在其四个方向上的贡献
+            // ============================================================
+            evaluatePoint(board, row, col, player) {
+                let score = 0;
+                for (let [dx, dy] of this.dirs) {
+                    const result = this.countDirection(board, row, col, player, dx, dy);
+                    const { count, openLeft, openRight, blockedLeft, blockedRight } = result;
+                    score += this.getPatternScore(count, openLeft, openRight, blockedLeft, blockedRight);
+                }
+                // 位置加成：靠近中心的位置更有价值
+                const centerDist = Math.abs(row - 7) + Math.abs(col - 7);
+                score += Math.max(0, (14 - centerDist)) * 5;
+                return score;
+            }
+
+            // ============================================================
+            // 统计某个方向上的连子情况
+            // ============================================================
+            countDirection(board, row, col, player, dx, dy) {
+                let count = 1;
+                let openLeft = 0,
+                    openRight = 0;
+                let blockedLeft = false,
+                    blockedRight = false;
+
+                // 正方向
+                for (let step = 1; step < 5; step++) {
+                    let nr = row + dx * step,
+                        nc = col + dy * step;
+                    if (nr < 0 || nr >= this.size || nc < 0 || nc >= this.size) { blockedRight = true; break; }
+                    if (board[nr][nc] === player) {
+                        count++;
+                    } else if (board[nr][nc] === 0) {
+                        openRight++;
+                        if (openRight >= 2) break;
+                    } else {
+                        blockedRight = true;
+                        break;
+                    }
+                }
+                // 反方向
+                for (let step = 1; step < 5; step++) {
+                    let nr = row - dx * step,
+                        nc = col - dy * step;
+                    if (nr < 0 || nr >= this.size || nc < 0 || nc >= this.size) { blockedLeft = true; break; }
+                    if (board[nr][nc] === player) {
+                        count++;
+                    } else if (board[nr][nc] === 0) {
+                        openLeft++;
+                        if (openLeft >= 2) break;
+                    } else {
+                        blockedLeft = true;
+                        break;
+                    }
+                }
+                return { count, openLeft, openRight, blockedLeft, blockedRight };
+            }
+
+            // ============================================================
+            // 根据连子数和开放端数打分
+            // ============================================================
+            getPatternScore(count, openLeft, openRight, blockedLeft, blockedRight) {
+                // 五子连珠
+                if (count >= 5) return 1000000;
+
+                const leftOpen = !blockedLeft && openLeft > 0;
+                const rightOpen = !blockedRight && openRight > 0;
+                const bothOpen = leftOpen && rightOpen;
+                const oneOpen = leftOpen || rightOpen;
+
+                if (count === 4) {
+                    if (bothOpen) return 150000; // 活四
+                    if (oneOpen) return 50000; // 冲四
+                    return 10000; // 眠四
+                }
+                if (count === 3) {
+                    if (bothOpen) return 30000; // 活三
+                    if (oneOpen) return 5000; // 冲三
+                    return 1000; // 眠三
+                }
+                if (count === 2) {
+                    if (bothOpen) return 2000; // 活二
+                    if (oneOpen) return 500; // 冲二
+                    return 100; // 眠二
+                }
+                if (count === 1) {
+                    if (oneOpen) return 50;
+                    return 10;
+                }
+                return 0;
+            }
+
+            // ============================================================
+            // 检查是否获胜
+            // ============================================================
+            checkWin(board, row, col, player) {
+                if (row < 0 || row >= this.size || col < 0 || col >= this.size || board[row][col] !== player) return false;
+                for (let [dx, dy] of this.dirs) {
+                    let cnt = 1;
+                    for (let step = 1; step < 5; step++) {
+                        let nr = row + dx * step,
+                            nc = col + dy * step;
+                        if (nr >= 0 && nr < this.size && nc >= 0 && nc < this.size && board[nr][nc] === player) cnt++;
+                        else break;
+                    }
+                    for (let step = 1; step < 5; step++) {
+                        let nr = row - dx * step,
+                            nc = col - dy * step;
+                        if (nr >= 0 && nr < this.size && nc >= 0 && nc < this.size && board[nr][nc] === player) cnt++;
+                        else break;
+                    }
+                    if (cnt >= 5) return true;
+                }
+                return false;
+            }
+
+            // ============================================================
+            // 检查棋盘是否已满
+            // ============================================================
+            isBoardFull(board) {
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (board[r][c] === 0) return false;
+                    }
+                }
+                return true;
+            }
+
+            // ============================================================
+            // 获取候选走法（只考虑已有棋子周围的空位）
+            // ============================================================
+            getCandidates(board) {
+                const set = new Set();
+                const radius = 2;
+
+                // 统计棋子数量
+                let hasStone = false;
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (board[r][c] !== 0) {
+                            hasStone = true;
+                            for (let dr = -radius; dr <= radius; dr++) {
+                                for (let dc = -radius; dc <= radius; dc++) {
+                                    let nr = r + dr,
+                                        nc = c + dc;
+                                    if (nr >= 0 && nr < this.size && nc >= 0 && nc < this.size && board[nr][nc] === 0) {
+                                        set.add(nr * this.size + nc);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!hasStone) {
+                    // 棋盘为空，返回中心附近
+                    const center = 7;
+                    const positions = [
+                        [center, center],
+                        [center, center + 1],
+                        [center + 1, center],
+                        [center - 1, center],
+                        [center, center - 1]
+                    ];
+                    return positions.filter(([r, c]) => r >= 0 && r < this.size && c >= 0 && c < this.size && board[r][c] ===
+                    0);
+                }
+
+                if (set.size === 0) return [
+                    [7, 7]
+                ];
+                return Array.from(set).map(v => [Math.floor(v / this.size), v % this.size]);
+            }
+
+            // ============================================================
+            // 走法排序（启发式：用评估函数给每个走法打分，从高到低排序）
+            // ============================================================
+            orderMoves(board, moves, currentPlayer) {
+                const scored = moves.map(([r, c]) => {
+                    // 模拟下子
+                    board[r][c] = currentPlayer;
+                    const score = this.evaluatePoint(board, r, c, currentPlayer);
+                    board[r][c] = 0;
+                    // 加上防守得分（对手的得分）
+                    const opp = 3 - currentPlayer;
+                    board[r][c] = opp;
+                    const defScore = this.evaluatePoint(board, r, c, opp);
+                    board[r][c] = 0;
+                    return { row: r, col: c, score: score + defScore * 0.6 };
+                });
+                scored.sort((a, b) => b.score - a.score);
+                return scored.map(s => [s.row, s.col]);
+            }
+
+            // ============================================================
+            // Alpha-Beta 搜索（DFS + 剪枝）
+            // ============================================================
+            alphaBeta(board, depth, alpha, beta, isMaximizing, currentPlayer, maxDepth) {
+                // 检查是否达到终止条件
+                if (depth === 0) {
+                    return this.evaluateBoard(board);
+                }
+
+                // 检查是否有人获胜（快速终止）
+                // 注意：这里我们假设上一步已经检查过获胜，但为了安全再检查一下
+                // 在实际搜索中，我们会在递归调用前检查
+
+                const candidates = this.getCandidates(board);
+                if (candidates.length === 0 || this.isBoardFull(board)) {
+                    // 平局
+                    return 0;
+                }
+
+                // 走法排序（提高剪枝效率）
+                const ordered = this.orderMoves(board, candidates, currentPlayer);
+                // 限制候选数量
+                const limited = ordered.slice(0, this.maxCandidates);
+
+                const opponent = 3 - currentPlayer;
+
+                if (isMaximizing) {
+                    let maxEval = -Infinity;
+                    for (let [r, c] of limited) {
+                        // 模拟下子
+                        board[r][c] = currentPlayer;
+                        // 检查是否获胜（如果获胜，直接返回极高值）
+                        if (this.checkWin(board, r, c, currentPlayer)) {
+                            board[r][c] = 0;
+                            // 根据深度给予不同的奖励，越靠近根节点奖励越高
+                            return 1000000 + (maxDepth - depth) * 100;
+                        }
+                        const eval_ = this.alphaBeta(board, depth - 1, alpha, beta, false, opponent, maxDepth);
+                        board[r][c] = 0;
+                        maxEval = Math.max(maxEval, eval_);
+                        alpha = Math.max(alpha, eval_);
+                        if (beta <= alpha) {
+                            break; // Beta剪枝
+                        }
+                    }
+                    return maxEval === -Infinity ? this.evaluateBoard(board) : maxEval;
+                } else {
+                    let minEval = Infinity;
+                    for (let [r, c] of limited) {
+                        board[r][c] = currentPlayer;
+                        if (this.checkWin(board, r, c, currentPlayer)) {
+                            board[r][c] = 0;
+                            return -1000000 - (maxDepth - depth) * 100;
+                        }
+                        const eval_ = this.alphaBeta(board, depth - 1, alpha, beta, true, opponent, maxDepth);
+                        board[r][c] = 0;
+                        minEval = Math.min(minEval, eval_);
+                        beta = Math.min(beta, eval_);
+                        if (beta <= alpha) {
+                            break; // Alpha剪枝
+                        }
+                    }
+                    return minEval === Infinity ? this.evaluateBoard(board) : minEval;
+                }
+            }
+
+            // ============================================================
+            // 主入口：获取最佳走法
+            // ============================================================
+            getMove(board, history = []) {
+                this.nodesSearched = 0;
+                this.bestMove = null;
+
+                // 统计棋子数量，判断当前轮到谁
+                let blackCount = 0,
+                    whiteCount = 0;
+                for (let r = 0; r < this.size; r++) {
+                    for (let c = 0; c < this.size; c++) {
+                        if (board[r][c] === 1) blackCount++;
+                        else if (board[r][c] === 2) whiteCount++;
+                    }
+                }
+
+                // 确定当前走棋方（黑先手）
+                const currentPlayer = blackCount <= whiteCount ? 1 : 2;
+
+                // 获取候选走法
+                let candidates = this.getCandidates(board);
+                if (candidates.length === 0) {
+                    if (this.isBoardFull(board)) return null;
+                    // 如果没有候选走法但棋盘未满，返回第一个空位
+                    for (let r = 0; r < this.size; r++) {
+                        for (let c = 0; c < this.size; c++) {
+                            if (board[r][c] === 0) return [r, c];
+                        }
+                    }
+                    return null;
+                }
+
+                // 如果是第一步，直接走中心
+                if (blackCount === 0 && whiteCount === 0) {
+                    return [7, 7];
+                }
+
+                // 对候选走法排序
+                const ordered = this.orderMoves(board, candidates, currentPlayer);
+                const limited = ordered.slice(0, this.maxCandidates);
+
+                // 快速检查：是否能直接获胜
+                for (let [r, c] of limited) {
+                    board[r][c] = currentPlayer;
+                    if (this.checkWin(board, r, c, currentPlayer)) {
+                        board[r][c] = 0;
+                        this.bestMove = [r, c];
+                        return [r, c];
+                    }
+                    board[r][c] = 0;
+                }
+
+                // 快速检查：对手是否下一步能获胜（防守）
+                const opponent = 3 - currentPlayer;
+                for (let [r, c] of limited) {
+                    board[r][c] = opponent;
+                    if (this.checkWin(board, r, c, opponent)) {
+                        board[r][c] = 0;
+                        this.bestMove = [r, c];
+                        return [r, c];
+                    }
+                    board[r][c] = 0;
+                }
+
+                // 使用 Alpha-Beta 搜索选择最佳走法
+                let bestScore = -Infinity;
+                let bestMove = limited[0] || [7, 7];
+
+                // 动态调整搜索深度：如果候选走法太多，适当降低深度
+                let searchDepth = this.maxDepth;
+                if (limited.length > 20 && searchDepth > 3) {
+                    searchDepth = Math.max(2, searchDepth - 1);
+                }
+
+                for (let [r, c] of limited) {
+                    board[r][c] = currentPlayer;
+                    if (this.checkWin(board, r, c, currentPlayer)) {
+                        board[r][c] = 0;
+                        this.bestMove = [r, c];
+                        return [r, c];
+                    }
+                    // 开始搜索
+                    const score = this.alphaBeta(board, searchDepth - 1, -Infinity, Infinity, false, opponent, searchDepth);
+                    board[r][c] = 0;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMove = [r, c];
+                    }
+                }
+
+                this.bestMove = bestMove;
+                return bestMove;
+            }
+        }
+
+
+        // ============================================================
+        // 3. 游戏状态管理（与之前一致，但使用新的 AI 类）
+        // ============================================================
+        const SIZE = 15;
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const statusEl = document.getElementById('status');
+        const undoBtn = document.getElementById('undoBtn');
+        const undoCountEl = document.getElementById('undoCount');
+        const menuOverlay = document.getElementById('menuOverlay');
+        const menuGrid = document.getElementById('menuGrid');
+        const startBtn = document.getElementById('startBtn');
+        const watchBtn = document.getElementById('watchBtn');
+        const exitWatchBtn = document.getElementById('exitWatchBtn');
+        const selfStatusText = document.getElementById('selfStatusText');
+        const spGames = document.getElementById('spGames');
+        const spBlack = document.getElementById('spBlack');
+        const spWhite = document.getElementById('spWhite');
+        const spDraw = document.getElementById('spDraw');
+        const spStatusText = document.getElementById('spStatusText');
+        const gameContainer = document.getElementById('gameContainer');
+        const winnerOverlay = document.getElementById('winnerOverlay');
+        const winnerText = document.getElementById('winnerText');
+        const menuSub = document.getElementById('menuSub');
+        const difficultyBadge = document.getElementById('difficultyBadge');
+        const hellBadge = document.getElementById('hellBadge');
+        const randomColorBtn = document.getElementById('randomColorBtn');
+        const randDots = document.getElementById('randDots');
+
+        let board = [],
+            history = [],
+            currentPlayer = 1,
+            gameOver = false;
+        let undoRemain = 3,
+            isAIThinking = false,
+            hasMoved = false,
+            difficulty = 1,
+            playerColor = 1;
+        let cellSize = 0,
+            padding = 0,
+            currentMode = 'menu',
+            isWatching = false;
+        let winnerTimer = null,
+            winnerShown = false,
+            winnerLock = false;
+        let ghostMoves = [];
+        let selfPlayRunning = false;
+        let selfPlayGames = 0,
+            selfPlayBlack = 0,
+            selfPlayWhite = 0,
+            selfPlayDraw = 0;
+
+        let watchBoard = [],
+            watchHistory = [],
+            watchMoveCount = 0,
+            watchWinner = null,
+            watchRunning = false;
+        let watchInterval = null;
+
+        const difficultyNames = ['🌱 新手', '📖 普通', '⚔️ 困难', '🔥 地狱'];
+        let randomMode = false;
+        let randomSpinActive = false;
+        let randomSpinTimer = null;
+
+        // ---- 加载动画 ----
+        setTimeout(() => document.getElementById('loadingScreen').classList.add('hidden'), 1500);
+
+        // ---- 随机按钮 ----
+        randomColorBtn.addEventListener('click', function() {
+            if (randomSpinActive) return;
+            randomMode = !randomMode;
+            const btn = this;
+            if (randomMode) {
+                btn.classList.add('active-mode');
+                menuSub.textContent = '🎲 随机模式已开启 · 选好难度后点击「开始对局」';
+                menuSub.className = 'menu-sub rand-mode';
+                startBtn.classList.add('rand-mode-btn');
+                playDing(880, 0.2);
+                randDots.textContent = '✨';
+                setTimeout(() => {
+                    if (randomMode) randDots.textContent = '';
+                }, 600);
+            } else {
+                btn.classList.remove('active-mode');
+                menuSub.textContent = '选择难度 · AI已就绪';
+                menuSub.className = 'menu-sub';
+                startBtn.classList.remove('rand-mode-btn');
+                randDots.textContent = '';
+                playDing(660, 0.15);
+            }
+        });
+
+        // ---- 菜单选择 ----
+        menuGrid.addEventListener('click', function(e) {
+            let btn = e.target.closest('.menu-btn');
+            if (!btn) return;
+            playDing(660, 0.15);
+            document.querySelectorAll('.menu-btn').forEach(b => b.classList.remove('selected', 'hell-selected'));
+            btn.classList.add('selected');
+            if (parseInt(btn.dataset.level) === 3) btn.classList.add('hell-selected');
+            difficulty = parseInt(btn.dataset.level);
+            if (randomMode) {
+                menuSub.textContent = '🎲 随机模式已开启 · 已选 ' + difficultyNames[difficulty] + ' · 点击开始';
+                menuSub.className = 'menu-sub rand-mode';
+            } else {
+                menuSub.textContent = '已选 ' + difficultyNames[difficulty] + ' · 点击开始';
+                setTimeout(() => {
+                    if (menuSub.textContent.includes('已选') && !randomMode) {
+                        menuSub.textContent = '选择难度 · AI已就绪';
+                        menuSub.className = 'menu-sub';
+                    }
+                }, 2000);
+            }
+        });
+
+        // ---- 棋盘初始化 ----
+        function initBoard() {
+            board = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+            history = [];
+            currentPlayer = 1;
+            gameOver = false;
+            hasMoved = false;
+            undoRemain = 3;
+            ghostMoves = [];
+            winnerOverlay.classList.remove('show');
+            if (winnerTimer) { clearTimeout(winnerTimer);
+                winnerTimer = null; }
+            winnerShown = false;
+            winnerLock = false;
+            resizeCanvas();
+            updateUI();
+        }
+
+        function isValid(r, c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE && board[r][c] === 0; }
+
+        function checkWinGlobal(r, c, p) {
+            if (board[r][c] !== p) return false;
+            const dirs = [
+                [1, 0],
+                [0, 1],
+                [1, 1],
+                [1, -1]
+            ];
+            for (let [dx, dy] of dirs) {
+                let cnt = 1;
+                for (let step = 1; step < 5; step++) {
+                    let nr = r + dx * step,
+                        nc = c + dy * step;
+                    if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === p) cnt++;
+                    else break;
+                }
+                for (let step = 1; step < 5; step++) {
+                    let nr = r - dx * step,
+                        nc = c - dy * step;
+                    if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && board[nr][nc] === p) cnt++;
+                    else break;
+                }
+                if (cnt >= 5) return true;
+            }
+            return false;
+        }
+
+        function isBoardFull() {
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (board[r][c] === 0) return false;
+                }
+            }
+            return true;
+        }
+
+        function showWinner(color, text) {
+            if (winnerLock || winnerShown) return;
+            winnerLock = true;
+            winnerShown = true;
+            if (isWatching) {
+                statusEl.innerHTML = '👁️ ' + text;
+                winnerLock = false;
+                return;
+            }
+            winnerText.textContent = text;
+            winnerOverlay.classList.add('show');
+            playWin();
+            if (winnerTimer) { clearTimeout(winnerTimer);
+                winnerTimer = null; }
+            winnerTimer = setTimeout(() => {
+                winnerOverlay.classList.remove('show');
+                winnerLock = false;
+                if (!isWatching) goToMenu(text);
+                winnerTimer = null;
+            }, 1500);
+        }
+
+        function goToMenu(text) {
+            if (winnerTimer) { clearTimeout(winnerTimer);
+                winnerTimer = null; }
+            winnerLock = false;
+            winnerShown = false;
+            currentMode = 'menu';
+            isWatching = false;
+            menuOverlay.classList.remove('hidden');
+            gameContainer.style.display = 'none';
+            exitWatchBtn.style.display = 'none';
+            undoBtn.style.display = 'flex';
+            winnerOverlay.classList.remove('show');
+            if (text) {
+                menuSub.textContent = text + ' · 选择难度继续挑战';
+                setTimeout(() => {
+                    if (!randomMode) {
+                        menuSub.textContent = '选择难度 · AI已就绪';
+                        menuSub.className = 'menu-sub';
+                    }
+                }, 3000);
+            }
+            if (watchInterval) { clearInterval(watchInterval);
+                watchInterval = null; }
+            selfPlayRunning = false;
+        }
+
+        function updateModeUI(mode) {
+            if (mode === 'menu') {
+                menuOverlay.classList.remove('hidden');
+                gameContainer.style.display = 'none';
+                exitWatchBtn.style.display = 'none';
+                undoBtn.style.display = 'flex';
+                isWatching = false;
+                winnerOverlay.classList.remove('show');
+            } else if (mode === 'playing') {
+                menuOverlay.classList.add('hidden');
+                gameContainer.style.display = 'block';
+                exitWatchBtn.style.display = 'none';
+                undoBtn.style.display = 'flex';
+                isWatching = false;
+                winnerOverlay.classList.remove('show');
+                difficultyBadge.textContent = difficultyNames[difficulty] || '普通';
+                hellBadge.style.display = difficulty === 3 ? 'inline' : 'none';
+                startBtn.className = difficulty === 3 ? 'start-btn hell-start' : 'start-btn';
+                startBtn.classList.remove('rand-mode-btn');
+            } else if (mode === 'watching') {
+                menuOverlay.classList.add('hidden');
+                gameContainer.style.display = 'block';
+                exitWatchBtn.style.display = 'flex';
+                undoBtn.style.display = 'none';
+                isWatching = true;
+                winnerShown = false;
+                winnerLock = false;
+                winnerOverlay.classList.remove('show');
+                difficultyBadge.textContent = '👁️ 观看模式';
+                hellBadge.style.display = 'none';
+            }
+        }
+
+        function updateUI() {
+            if (isWatching) {
+                statusEl.innerHTML = '👁️ 观看AI对战模式';
+                undoBtn.disabled = true;
+                return;
+            }
+            if (gameOver) {
+                undoBtn.disabled = true;
+                return;
+            }
+            if (isAIThinking) {
+                statusEl.innerHTML = '🤖 AI思考中...';
+                undoBtn.disabled = true;
+                return;
+            }
+            if (currentPlayer === playerColor) {
+                statusEl.innerHTML =
+                    `<span class="dot ${playerColor===1?'black':'white'}"></span> 你的回合 · ${playerColor===1?'黑棋':'白棋'}`;
+            } else {
+                const ap = playerColor === 1 ? 2 : 1;
+                statusEl.innerHTML = `<span class="dot ${ap===1?'black':'white'}"></span> AI思考中 ...`;
+            }
+            undoBtn.disabled = !(undoRemain > 0 && hasMoved && !gameOver && !isAIThinking && currentPlayer === playerColor);
+            undoCountEl.textContent = `(${undoRemain}次)`;
+        }
+
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width === 0) { setTimeout(resizeCanvas, 100); return; }
+            const size = Math.floor(rect.width);
+            canvas.width = size;
+            canvas.height = size;
+            drawBoard();
+        }
+
+        function drawBoard() {
+            const w = canvas.width,
+                h = canvas.height;
+            if (w === 0 || h === 0) return;
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#d4a574';
+            ctx.fillRect(0, 0, w, h);
+            padding = w * 0.045;
+            cellSize = (w - padding * 2) / (SIZE - 1);
+            ctx.strokeStyle = '#3d2a1a';
+            ctx.lineWidth = 1.5;
+            for (let i = 0; i < SIZE; i++) {
+                let pos = padding + i * cellSize;
+                ctx.beginPath();
+                ctx.moveTo(pos, padding);
+                ctx.lineTo(pos, padding + (SIZE - 1) * cellSize);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(padding, pos);
+                ctx.lineTo(padding + (SIZE - 1) * cellSize, pos);
+                ctx.stroke();
+            }
+            ctx.fillStyle = '#3d2a1a';
+            for (let [r, c] of [
+                    [3, 3],
+                    [3, 11],
+                    [11, 3],
+                    [11, 11],
+                    [7, 7]
+                ]) {
+                let x = padding + c * cellSize,
+                    y = padding + r * cellSize;
+                ctx.beginPath();
+                ctx.arc(x, y, cellSize * 0.12, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    if (!board[r] || board[r][c] === 0) continue;
+                    let x = padding + c * cellSize,
+                        y = padding + r * cellSize,
+                        radius = cellSize * 0.42;
+                    if (board[r][c] === 1) {
+                        let grad = ctx.createRadialGradient(x - 3, y - 3, 2, x, y, radius);
+                        grad.addColorStop(0, '#555');
+                        grad.addColorStop(1, '#111');
+                        ctx.beginPath();
+                        ctx.arc(x, y, radius, 0, Math.PI * 2);
+                        ctx.fillStyle = grad;
+                        ctx.fill();
+                    } else {
+                        let grad = ctx.createRadialGradient(x - 3, y - 3, 2, x, y, radius);
+                        grad.addColorStop(0, '#fff');
+                        grad.addColorStop(1, '#ccc');
+                        ctx.beginPath();
+                        ctx.arc(x, y, radius, 0, Math.PI * 2);
+                        ctx.fillStyle = grad;
+                        ctx.fill();
+                    }
+                }
+            }
+            for (let [r, c] of ghostMoves) {
+                if (r === undefined || c === undefined) continue;
+                if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) continue;
+                let x = padding + c * cellSize,
+                    y = padding + r * cellSize;
+                let radius = cellSize * 0.42;
+                ctx.globalAlpha = 0.35;
+                let grad = ctx.createRadialGradient(x - 2, y - 2, 2, x, y, radius);
+                grad.addColorStop(0, 'rgba(0,180,255,0.8)');
+                grad.addColorStop(0.7, 'rgba(0,100,255,0.3)');
+                grad.addColorStop(1, 'rgba(0,50,200,0.05)');
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = grad;
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(0,200,255,0.6)';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+            if (history.length > 0) {
+                let last = history[history.length - 1];
+                let x = padding + last.col * cellSize,
+                    y = padding + last.row * cellSize;
+                ctx.fillStyle = '#ff3333';
+                ctx.beginPath();
+                ctx.arc(x, y, cellSize * 0.1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // ---- 随机选色 ----
+        function performRandomSelect(callback) {
+            if (randomSpinActive) {
+                if (callback) setTimeout(callback, 100);
+                return;
+            }
+            randomSpinActive = true;
+            const btn = randomColorBtn;
+            btn.classList.add('spinning');
+            const radios = document.querySelectorAll('input[name="color"]');
+            let count = 0;
+            const totalTicks = 14 + Math.floor(Math.random() * 10);
+            const speeds = [60, 50, 40, 35, 30, 25, 20, 18, 16, 14, 12, 10, 8, 6, 5];
+            let finalColor = 1;
+
+            function doTick() {
+                if (count >= totalTicks) {
+                    finalColor = Math.random() < 0.5 ? 1 : 2;
+                    radios.forEach(r => {
+                        if (parseInt(r.value) === finalColor) r.checked = true;
+                    });
+                    btn.classList.remove('spinning');
+                    randDots.textContent = '';
+                    randomSpinActive = false;
+                    playDing(880, 0.25);
+                    const label = finalColor === 1 ? '⚫ 黑棋先手' : '⚪ 白棋后手';
+                    if (randomMode) {
+                        randomMode = false;
+                        randomColorBtn.classList.remove('active-mode');
+                        startBtn.classList.remove('rand-mode-btn');
+                        menuSub.textContent = '🎲 已随机到 ' + label + ' · 开始对局';
+                        menuSub.className = 'menu-sub rand-mode';
+                        setTimeout(() => {
+                            if (!randomMode) {
+                                menuSub.textContent = '选择难度 · AI已就绪';
+                                menuSub.className = 'menu-sub';
+                            }
+                        }, 2500);
+                    } else {
+                        menuSub.textContent = '🎲 随机到 ' + label + ' · 点击开始';
+                        setTimeout(() => {
+                            if (menuSub.textContent.includes('随机到') && !randomMode) {
+                                menuSub.textContent = '选择难度 · AI已就绪';
+                                menuSub.className = 'menu-sub';
+                            }
+                        }, 2500);
+                    }
+                    if (callback) {
+                        setTimeout(callback, 200);
+                    }
+                    return;
+                }
+                const currentVal = parseInt(document.querySelector('input[name="color"]:checked').value);
+                const nextVal = currentVal === 1 ? 2 : 1;
+                radios.forEach(r => {
+                    if (parseInt(r.value) === nextVal) r.checked = true;
+                });
+                const dots = '.'.repeat((count % 6) + 1);
+                randDots.textContent = dots;
+                playTick();
+                count++;
+                const speedIdx = Math.min(count, speeds.length - 1);
+                const delay = speeds[speedIdx] || 5;
+                randomSpinTimer = setTimeout(doTick, delay);
+            }
+            doTick();
+        }
+
+        // ---- AI走棋（使用新的 GameTreeAI） ----
+        function aiTurn() {
+            if (gameOver || isAIThinking || currentMode !== 'playing') return;
+            const aiPlayer = playerColor === 1 ? 2 : 1;
+            if (currentPlayer !== aiPlayer) return;
+            isAIThinking = true;
+            updateUI();
+
+            try {
+                const ai = new GameTreeAI(difficulty);
+                const move = ai.getMove(board, history);
+                if (!move) {
+                    if (isBoardFull()) {
+                        gameOver = true;
+                        const drawText = '🤝 平局！';
+                        showWinner('draw', drawText);
+                        isAIThinking = false;
+                        updateUI();
+                        drawBoard();
+                        return;
+                    } else {
+                        console.warn('AI returned null move but board not full');
+                        isAIThinking = false;
+                        updateUI();
+                        return;
+                    }
+                }
+                const [r, c] = move;
+                if (!board[r] || board[r][c] !== 0) {
+                    let found = false;
+                    for (let rr = 0; rr < SIZE; rr++) {
+                        for (let cc = 0; cc < SIZE; cc++) {
+                            if (board[rr][cc] === 0) {
+                                board[rr][cc] = aiPlayer;
+                                history.push({ row: rr, col: cc, player: aiPlayer });
+                                hasMoved = true;
+                                found = true;
+                                if (checkWinGlobal(rr, cc, aiPlayer)) {
+                                    gameOver = true;
+                                    const wt = aiPlayer === 1 ? '⚫ 黑子胜利！' : '⚪ 白子胜利！';
+                                    showWinner(aiPlayer === 1 ? 'black' : 'white', wt);
+                                } else if (isBoardFull()) {
+                                    gameOver = true;
+                                    showWinner('draw', '🤝 平局！');
+                                }
+                                isAIThinking = false;
+                                updateUI();
+                                drawBoard();
+                                return;
+                            }
+                        }
+                    }
+                    if (!found) {
+                        if (isBoardFull()) {
+                            gameOver = true;
+                            showWinner('draw', '🤝 平局！');
+                        }
+                    }
+                    isAIThinking = false;
+                    updateUI();
+                    return;
+                }
+
+                board[r][c] = aiPlayer;
+                history.push({ row: r, col: c, player: aiPlayer });
+                hasMoved = true;
+                drawBoard();
+                playPlace();
+
+                if (checkWinGlobal(r, c, aiPlayer)) {
+                    gameOver = true;
+                    const wt = aiPlayer === 1 ? '⚫ 黑子胜利！' : '⚪ 白子胜利！';
+                    showWinner(aiPlayer === 1 ? 'black' : 'white', wt);
+                    isAIThinking = false;
+                    updateUI();
+                    drawBoard();
+                    return;
+                } else if (isBoardFull()) {
+                    gameOver = true;
+                    showWinner('draw', '🤝 平局！');
+                    isAIThinking = false;
+                    updateUI();
+                    drawBoard();
+                    return;
+                }
+
+                currentPlayer = playerColor;
+                isAIThinking = false;
+                updateUI();
+                drawBoard();
+            } catch (err) {
+                console.error('AI turn error:', err);
+                isAIThinking = false;
+                updateUI();
+            }
+        }
+
+        // ---- 玩家点击 ----
+        canvas.addEventListener('click', function(e) {
+            if (isWatching || currentMode !== 'playing' || gameOver || isAIThinking || currentPlayer !== playerColor) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width,
+                scaleY = canvas.height / rect.height;
+            let cx = (e.clientX - rect.left) * scaleX,
+                cy = (e.clientY - rect.top) * scaleY;
+            let minDist = cellSize * 0.5,
+                target = null;
+            for (let r = 0; r < SIZE; r++) {
+                for (let c = 0; c < SIZE; c++) {
+                    let px = padding + c * cellSize,
+                        py = padding + r * cellSize;
+                    let dist = Math.hypot(cx - px, cy - py);
+                    if (dist < minDist) { minDist = dist;
+                        target = [r, c]; }
+                }
+            }
+            if (!target) return;
+            let [r, c] = target;
+            if (!isValid(r, c)) return;
+
+            board[r][c] = playerColor;
+            history.push({ row: r, col: c, player: playerColor });
+            hasMoved = true;
+            drawBoard();
+            playPlace();
+
+            if (checkWinGlobal(r, c, playerColor)) {
+                gameOver = true;
+                const wt = playerColor === 1 ? '⚫ 黑子胜利！' : '⚪ 白子胜利！';
+                showWinner(playerColor === 1 ? 'black' : 'white', wt);
+                updateUI();
+                drawBoard();
+                return;
+            } else if (isBoardFull()) {
+                gameOver = true;
+                showWinner('draw', '🤝 平局！');
+                updateUI();
+                drawBoard();
+                return;
+            }
+            currentPlayer = playerColor === 1 ? 2 : 1;
+            updateUI();
+            if (currentPlayer !== playerColor && !gameOver) {
+                setTimeout(aiTurn, 300);
+            }
+        });
+
+        // ---- 悔棋 ----
+        undoBtn.addEventListener('click', function() {
+            if (isWatching || currentMode !== 'playing' || gameOver || isAIThinking || undoRemain <= 0 || !hasMoved ||
+                currentPlayer !== playerColor) return;
+            for (let i = 0; i < 2; i++) {
+                if (history.length === 0) break;
+                let last = history.pop();
+                board[last.row][last.col] = 0;
+            }
+            hasMoved = history.length > 0;
+            currentPlayer = playerColor;
+            gameOver = false;
+            undoRemain--;
+            updateUI();
+            drawBoard();
+        });
+
+        // ---- 开始游戏 ----
+        function startGame() {
+            if (randomSpinActive) {
+                menuSub.textContent = '⏳ 随机选择中，请稍候...';
+                return;
+            }
+            if (randomMode) {
+                performRandomSelect(() => {
+                    const colorRadio = document.querySelector('input[name="color"]:checked');
+                    playerColor = parseInt(colorRadio.value);
+                    doStartGame();
+                });
+                return;
+            }
+            const colorRadio = document.querySelector('input[name="color"]:checked');
+            playerColor = parseInt(colorRadio.value);
+            doStartGame();
+        }
+
+        function doStartGame() {
+            winnerShown = false;
+            winnerLock = false;
+            if (winnerTimer) { clearTimeout(winnerTimer);
+                winnerTimer = null; }
+            winnerOverlay.classList.remove('show');
+            currentMode = 'playing';
+            isWatching = false;
+            selfPlayRunning = false;
+            if (watchInterval) { clearInterval(watchInterval);
+                watchInterval = null; }
+            updateModeUI('playing');
+            initBoard();
+            if (playerColor === 2) {
+                setTimeout(aiTurn, 500);
+            }
+        }
+
+        startBtn.addEventListener('click', startGame);
+
+        // ---- 观战AI对战（使用新的 GameTreeAI） ----
+        async function selfPlayOneGame() {
+            const board2 = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+            const history2 = [];
+            let player = 1;
+            let moves = 0;
+            const aiBlack = new GameTreeAI(3);
+            const aiWhite = new GameTreeAI(3);
+
+            while (moves < 225 && selfPlayRunning) {
+                const ai = player === 1 ? aiBlack : aiWhite;
+                let move;
+                try {
+                    move = ai.getMove(board2, history2);
+                } catch (e) {
+                    console.warn('SelfPlay AI error:', e);
+                    let found = false;
+                    for (let r = 0; r < SIZE; r++) {
+                        for (let c = 0; c < SIZE; c++) {
+                            if (board2[r][c] === 0) {
+                                move = [r, c];
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                    if (!found) break;
+                }
+                if (!move) {
+                    let full = true;
+                    for (let r = 0; r < SIZE; r++) {
+                        for (let c = 0; c < SIZE; c++) {
+                            if (board2[r][c] === 0) { full = false; break; }
+                        }
+                        if (!full) break;
+                    }
+                    if (full) {
+                        selfPlayDraw++;
+                        selfPlayGames++;
+                        updateSelfStatus();
+                        return;
+                    }
+                    break;
+                }
+                const [r, c] = move;
+                if (board2[r][c] !== 0) {
+                    let found = false;
+                    for (let rr = 0; rr < SIZE; rr++) {
+                        for (let cc = 0; cc < SIZE; cc++) {
+                            if (board2[rr][cc] === 0) {
+                                board2[rr][cc] = player;
+                                history2.push({ row: rr, col: cc, player });
+                                moves++;
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (found) break;
+                    }
+                    if (!found) break;
+                } else {
+                    board2[r][c] = player;
+                    history2.push({ row: r, col: c, player });
+                    moves++;
+                }
+
+                watchBoard = board2.map(row => [...row]);
+                watchHistory = history2.slice();
+                watchMoveCount = moves;
+                watchWinner = null;
+
+                // 检查获胜
+                if (checkWinGlobal(r, c, player)) {
+                    const winner = player === 1 ? 'black' : 'white';
+                    watchWinner = winner;
+                    if (winner === 'black') selfPlayBlack++;
+                    else selfPlayWhite++;
+                    selfPlayGames++;
+                    updateSelfStatus();
+                    return;
+                }
+                let full = true;
+                for (let rr = 0; rr < SIZE; rr++) {
+                    for (let cc = 0; cc < SIZE; cc++) {
+                        if (board2[rr][cc] === 0) { full = false; break; }
+                    }
+                    if (!full) break;
+                }
+                if (full) {
+                    selfPlayDraw++;
+                    selfPlayGames++;
+                    updateSelfStatus();
+                    return;
+                }
+
+                player = 3 - player;
+                await new Promise(r => setTimeout(r, 120));
+            }
+            watchRunning = false;
+        }
+
+        function updateSelfStatus() {
+            spGames.textContent = selfPlayGames;
+            spBlack.textContent = selfPlayBlack;
+            spWhite.textContent = selfPlayWhite;
+            spDraw.textContent = selfPlayDraw;
+            selfStatusText.textContent = `${selfPlayGames}局 | 黑${selfPlayBlack} 白${selfPlayWhite} 平${selfPlayDraw}`;
+        }
+
+        function startWatchLoop() {
+            if (watchInterval) { clearInterval(watchInterval);
+                watchInterval = null; }
+            watchInterval = setInterval(() => {
+                if (!isWatching) {
+                    clearInterval(watchInterval);
+                    watchInterval = null;
+                    return;
+                }
+                if (watchBoard && watchBoard.length) {
+                    board = watchBoard.map(row => [...row]);
+                    history = watchHistory.slice();
+                    if (watchWinner) {
+                        gameOver = true;
+                        const label = watchWinner === 'black' ? '⚫ 黑子胜利！' : '⚪ 白子胜利！';
+                        statusEl.innerHTML = '👁️ ' + label;
+                    } else {
+                        statusEl.innerHTML = `👁️ 第${watchMoveCount}步`;
+                    }
+                    drawBoard();
+                    updateUI();
+                }
+            }, 250);
+        }
+
+        watchBtn.addEventListener('click', function() {
+            playDing(660, 0.15);
+            if (randomSpinActive) {
+                menuSub.textContent = '⏳ 随机选择中，请稍候...';
+                return;
+            }
+            if (randomMode) {
+                randomMode = false;
+                randomColorBtn.classList.remove('active-mode');
+                startBtn.classList.remove('rand-mode-btn');
+                menuSub.textContent = '选择难度 · AI已就绪';
+                menuSub.className = 'menu-sub';
+                randDots.textContent = '';
+            }
+            currentMode = 'watching';
+            isWatching = true;
+            updateModeUI('watching');
+
+            watchBoard = [];
+            watchHistory = [];
+            watchMoveCount = 0;
+            watchWinner = null;
+
+            if (!selfPlayRunning) {
+                selfPlayRunning = true;
+                selfPlayOneGame().then(() => {
+                    selfPlayRunning = false;
+                    watchRunning = false;
+                });
+            }
+            startWatchLoop();
+        });
+
+        exitWatchBtn.addEventListener('click', function() {
+            playDing(660, 0.15);
+            selfPlayRunning = false;
+            isWatching = false;
+            currentMode = 'menu';
+            updateModeUI('menu');
+            watchBoard = [];
+            watchHistory = [];
+            watchWinner = null;
+            if (watchInterval) { clearInterval(watchInterval);
+                watchInterval = null; }
+        });
+
+        // ---- 初始化 ----
+        initBoard();
+        updateModeUI('menu');
+        window.addEventListener('resize', resizeCanvas);
+        document.getElementById('loadingScreen').classList.add('hidden');
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'r' || e.key === 'R') {
+                if (!randomSpinActive) randomColorBtn.click();
+            }
+        });
+
+        console.log('✅ 五子棋 · 博弈树 + Alpha-Beta 版 已加载');
+        console.log('📌 AI 使用深度优先搜索 + Alpha-Beta 剪枝 + 评估函数');
+        console.log(`📌 当前搜索深度: ${[2,3,4,5][difficulty] || 3} 层`);
+    </script>
+</body>
+</html>
